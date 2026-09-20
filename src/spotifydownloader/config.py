@@ -17,8 +17,12 @@ class Config:
     output_dir: str
 
 
-def load_config() -> Config:
-    """Load configuration from the environment (and a .env file, if present)."""
+def load_config(output_dir_override: str | None = None) -> Config:
+    """Load configuration from the environment (and a .env file, if present).
+
+    `output_dir_override` (e.g. from a CLI flag) wins over `DOWNLOAD_DIR`,
+    which wins over the "downloads" default.
+    """
 
     load_dotenv()
 
@@ -31,6 +35,6 @@ def load_config() -> Config:
             "(see .env.example)."
         )
 
-    output_dir = os.environ.get("DOWNLOAD_DIR", "downloads")
+    output_dir = output_dir_override or os.environ.get("DOWNLOAD_DIR", "downloads")
 
     return Config(client_id=client_id, client_secret=client_secret, output_dir=output_dir)
