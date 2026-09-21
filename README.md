@@ -1,6 +1,8 @@
 # spotifydownloader
 
-Small REPL tool: paste a public Spotify playlist URL, it reads the tracklist and downloads the audio with spotdl. Built for home DJs who just want their playlist as local files - spotsaver.net put "download all songs in a playlist" behind a premium paywall, so this fills the gap.
+Small REPL tool: paste a public Spotify playlist URL, it reads the tracklist and downloads the audio with spotdl.
+
+Built this (together with Claude) because I wanted to download some music to practice DJing with. Rekordbox allows you to stream directly from Spotify, but it doesn't let you export the tracks to local files for offline use. Also because spotsaver.net put "download all songs in a playlist" behind a premium paywall, so this fills the gap.
 
 ## Setup
 
