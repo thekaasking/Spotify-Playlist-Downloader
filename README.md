@@ -48,11 +48,36 @@ Or one-shot from the CLI, skipping the REPL entirely:
 uv run spotifydownloader "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"
 ```
 
+Or a single track, with `--track`/`-t`:
+
+```bash
+uv run spotifydownloader --track "https://open.spotify.com/track/<id>"
+```
+
 Downloads land in `<DOWNLOAD_DIR>/<playlist name>/`, defaulting to `downloads/` (relative to wherever you run the app) - override with `--output-dir`/`-o`, or the `DOWNLOAD_DIR` env var (the CLI flag wins if both are set). Re-running against the same playlist skips tracks that are already on disk instead of re-downloading them.
 
 Since the app runs under WSL, pointing `DOWNLOAD_DIR` at a Windows folder needs its WSL `/mnt/` form, not a drive letter - e.g. your Windows `Music\Downloads` folder is `/mnt/c/Users/<user>/Music/Downloads`. This repo's own `.env` sets `DOWNLOAD_DIR` there so downloads show up alongside everything else in Windows' Music folder.
 
 Each playlist folder gets its own `spotifydownloader.log`, appended to on every run, with a timestamped line per track (already-present/downloaded/failed, plus album/duration/URL) and a summary line with the elapsed time.
+
+## When spotdl can't find a match
+
+spotdl normally matches each track by searching YouTube Music's catalog and scoring results against *all* of the track's credited artists. That fails for some tracks - e.g. a remix where Spotify credits the remixer as an extra artist, but the uploaded video's title/credits don't include them, so every candidate gets rejected as a non-match even though a good video exists.
+
+When that happens, this tool retries with a plain YouTube search for `<primary artist> - <title> audio` (no artist-list scoring, just trusting YouTube's own ranking for the top hit - the same approach [savify](https://github.com/LaurenceRawlings/savify) uses), then embeds the correct Spotify metadata onto whatever audio that finds. Use `--track` to test this against a single track without running a whole playlist.
+
+## vs. savify
+
+[savify](https://github.com/LaurenceRawlings/savify) is the other well-known free/open-source Spotify-playlist-to-MP3 tool (spotsaver.net is the paid one this project was built to avoid paying for). Concretely, vs. this repo:
+
+| Aspect | savify | this tool |
+| --- | --- | --- |
+| Matching | Loose YouTube search (`ytsearch:<artist> - <title> audio`, takes the #1 hit, no scoring) for **every** track | spotdl's stricter YouTube Music catalog match + similarity scoring first; falls back to the same loose search savify always uses, but only for tracks that fail the strict match |
+| Tags embedded | title, artist, album, track/disc number, cover art | all of that, plus genre, ISRC, lyrics, and Spotify popularity (via spotdl's tagger, used for every track including fallback ones) |
+| Workflow | General-purpose: single tracks, albums, artists, liked songs | Built around playlists specifically: per-playlist subfolders, skip-already-downloaded on re-run, and a persistent per-playlist log (`spotifydownloader.log`) with a timestamped OK/FAIL/SKIP line per track |
+| Maintenance | Last commit 2021 | Built on spotdl/yt-dlp, both with releases within the last month |
+
+Net effect: savify's "always loose match" means every track in a playlist carries some risk of grabbing the wrong video (wrong remix, a lyric video, etc.), not just the edge cases. This tool only takes that risk for the tracks that genuinely need it.
 
 ## Why no official Spotify API for playlist reading
 
@@ -62,11 +87,11 @@ Instead it uses spotdl's own playlist reader, which talks to the same internal e
 
 ## Layout
 
-- `spotdl_client.py` - playlist URL → songs, songs → downloaded audio, and the already-on-disk check (spotdl)
+- `spotdl_client.py` - playlist URL → songs, songs → downloaded audio (with the YouTube fallback search for songs spotdl's own matching misses), and the already-on-disk check (spotdl)
 - `download_log.py` - the per-playlist log file
 - `repl.py` - the loop that ties input to output, prints progress/summary
 - `config.py` - env var loading
-- `__init__.py` - argparse entry point (REPL vs. one-shot playlist URL, `--output-dir`)
+- `__init__.py` - argparse entry point (REPL vs. one-shot playlist/track URL, `--track`, `--output-dir`)
 
 ## License
 

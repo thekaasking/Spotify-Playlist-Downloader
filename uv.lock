@@ -903,12 +903,14 @@ source = { editable = "." }
 dependencies = [
     { name = "python-dotenv" },
     { name = "spotdl" },
+    { name = "yt-dlp" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "python-dotenv", specifier = ">=1.2.3" },
     { name = "spotdl", specifier = ">=4.5.2" },
+    { name = "yt-dlp", specifier = ">=2026.8.19" },
 ]
 
 [[package]]
