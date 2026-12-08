@@ -53,6 +53,7 @@ def process_playlist(client: Spotdl, playlist_url: str) -> None:
     logger, handler = open_log(target_dir)
     logger.info("Playlist: %s (%s)", playlist_name, playlist_url)
     logger.info("Tracks found: %d", len(songs))
+    logger.info("Full track list: %s", [song.display_name for song in songs])
 
     if already_present:
         print(f"{len(already_present)} track(s) already downloaded, skipping:")
@@ -103,7 +104,9 @@ def process_playlist(client: Spotdl, playlist_url: str) -> None:
         close_log(logger, handler)
 
 
-def run(playlist_url: str | None = None, output_dir_override: str | None = None) -> None:
+def run(
+    playlist_url: str | None = None, output_dir_override: str | None = None
+) -> None:
     try:
         config = load_config(output_dir_override)
     except ConfigError as exc:
@@ -123,7 +126,7 @@ def run(playlist_url: str | None = None, output_dir_override: str | None = None)
     while True:
         try:
             url = input("playlist url> ").strip()
-        except (EOFError, KeyboardInterrupt):
+        except EOFError, KeyboardInterrupt:
             print()
             break
 
