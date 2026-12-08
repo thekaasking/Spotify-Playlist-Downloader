@@ -33,14 +33,17 @@ def close_log(logger: logging.Logger, handler: logging.Handler) -> None:
     handler.close()
 
 
-def log_song_result(logger: logging.Logger, song: Song, status: str) -> None:
+def log_song_result(
+    logger: logging.Logger, song: Song, status: str, reason: str | None = None
+) -> None:
     logger.info(
-        "%s | %s | album=%s | duration=%ss | url=%s",
+        "%s | %s | album=%s | duration=%ss | url=%s%s",
         status,
         song.display_name,
         song.album_name,
         song.duration,
         song.url,
+        f" | reason={reason}" if reason else "",
     )
 
 

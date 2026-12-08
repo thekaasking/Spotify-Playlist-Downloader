@@ -1,6 +1,7 @@
 """Interactive REPL: paste a public Spotify playlist URL, get an MP3 folder."""
 
 import time
+from collections import Counter
 
 from spotdl import Spotdl
 from spotdl.types.playlist import PlaylistError
@@ -12,27 +13,36 @@ from spotifydownloader.download_log import (
     log_summary,
     open_log,
 )
+from spotifydownloader.playlist_file import write_m3u8
 from spotifydownloader.spotdl_client import (
     create_client,
     download_songs,
     expected_path,
+    failure_category,
     fetch_playlist_songs,
+    tool_versions,
 )
 
 EXIT_COMMANDS = {"quit", "exit", "q"}
+
+# Consecutive bot-check failures (with no success in between) before giving up.
+BOT_CHECK_LIMIT = 5
 
 
 def process_playlist(client: Spotdl, playlist_url: str) -> None:
     start = time.monotonic()
 
     try:
-        songs = fetch_playlist_songs(client, playlist_url)
+        songs, fetch_errors = fetch_playlist_songs(client, playlist_url)
     except PlaylistError as exc:
         print(f"Could not read playlist: {exc}")
         return
     except Exception as exc:
         print(f"Failed to fetch playlist from Spotify: {exc}")
         return
+
+    for error in fetch_errors:
+        print(f"Skipped while reading playlist: {error}")
 
     if not songs:
         print("No tracks found in that playlist.")
@@ -43,8 +53,17 @@ def process_playlist(client: Spotdl, playlist_url: str) -> None:
 
     already_present = []
     to_download = []
+    duplicates = []
+    tracks = {}  # filename -> (song, path), in playlist order
     for song in songs:
-        if expected_path(client, song).exists():
+        path = expected_path(client, song)
+        # casefold: Windows drives treat names differing only in case as one file
+        key = str(path).casefold()
+        if key in tracks:
+            duplicates.append(song)
+            continue
+        tracks[key] = (song, path)
+        if path.exists():
             already_present.append(song)
         else:
             to_download.append(song)
@@ -52,7 +71,10 @@ def process_playlist(client: Spotdl, playlist_url: str) -> None:
     target_dir = expected_path(client, songs[0]).parent
     logger, handler = open_log(target_dir)
     logger.info("Playlist: %s (%s)", playlist_name, playlist_url)
+    logger.info("Versions: %s", tool_versions())
     logger.info("Tracks found: %d", len(songs))
+    for error in fetch_errors:
+        logger.error("Skipped while reading playlist: %s", error)
     logger.info("Full track list: %s", [song.display_name for song in songs])
 
     if already_present:
@@ -61,22 +83,49 @@ def process_playlist(client: Spotdl, playlist_url: str) -> None:
             print(f"  - {song.display_name}")
             log_song_result(logger, song, "SKIP (already present)")
 
+    if duplicates:
+        print(f"Skipping {len(duplicates)} duplicate track(s).")
+        for song in duplicates:
+            log_song_result(logger, song, "SKIP (duplicate)")
+
     succeeded = []
     failed = []
+    causes = Counter()
+    bot_checks_in_a_row = 0
     try:
         if to_download:
             print(f"Downloading {len(to_download)} track(s)...")
             results = download_songs(client, to_download)
-            for song, path in results:
+            for number, (song, path, reason) in enumerate(results, start=1):
+                status = "OK" if path is not None else "FAIL"
+                print(f"[{number}/{len(to_download)}] {status} {song.display_name}")
+                log_song_result(logger, song, status, reason)
+
                 if path is not None:
                     succeeded.append(song)
-                    log_song_result(logger, song, "OK")
-                else:
-                    failed.append(song)
-                    log_song_result(logger, song, "FAIL")
+                    bot_checks_in_a_row = 0
+                    continue
+
+                failed.append(song)
+                category = failure_category(reason)
+                causes[category] += 1
+                if category == "bot check":
+                    bot_checks_in_a_row += 1
+                if bot_checks_in_a_row >= BOT_CHECK_LIMIT:
+                    message = (
+                        "YouTube is blocking you, stopping early. Try again later, "
+                        "or without a VPN."
+                    )
+                    print(message)
+                    logger.error(message)
+                    break
     except Exception as exc:
         print(f"Download failed: {exc}")
         logger.error("Download failed: %s", exc)
+    except KeyboardInterrupt:
+        print("\nInterrupted.")
+        logger.warning("Interrupted by user")
+        raise
     finally:
         elapsed = time.monotonic() - start
 
@@ -84,11 +133,27 @@ def process_playlist(client: Spotdl, playlist_url: str) -> None:
         print(f"  Already present: {len(already_present)}")
         print(f"  Downloaded:      {len(succeeded)}")
         print(f"  Failed:          {len(failed)}")
+        not_attempted = len(to_download) - len(succeeded) - len(failed)
+        if not_attempted:
+            print(f"  Not attempted:   {not_attempted}")
+            logger.info("Not attempted: %d", not_attempted)
+        if duplicates:
+            print(f"  Duplicates:      {len(duplicates)}")
+        if causes:
+            breakdown = ", ".join(f"{n} {cause}" for cause, n in causes.most_common())
+            print(f"  Failure causes:  {breakdown}")
+            logger.info("Failure causes: %s", breakdown)
         if failed:
             print("  Failed track(s):")
             for song in failed:
                 print(f"    - {song.display_name}")
         print(f"  Time elapsed:    {elapsed:.1f}s")
+        try:
+            playlist_file = write_m3u8(target_dir, list(tracks.values()))
+            print(f"  Playlist file: {playlist_file}")
+        except OSError as exc:
+            print(f"  Could not write playlist file: {exc}")
+            logger.error("Could not write playlist file: %s", exc)
         print(f"  Log: {target_dir / 'spotifydownloader.log'}\n")
 
         log_summary(
@@ -116,7 +181,10 @@ def run(
     client = create_client(config.client_id, config.client_secret, config.output_dir)
 
     if playlist_url:
-        process_playlist(client, playlist_url)
+        try:
+            process_playlist(client, playlist_url)
+        except KeyboardInterrupt:
+            raise SystemExit(130) from None
         return
 
     print("spotifydownloader — paste a public Spotify playlist URL to download it.")
@@ -135,4 +203,8 @@ def run(
         if url.lower() in EXIT_COMMANDS:
             break
 
-        process_playlist(client, url)
+        try:
+            process_playlist(client, url)
+        except KeyboardInterrupt:
+            # Exit: spotdl's event loop still holds the interrupted downloads.
+            break

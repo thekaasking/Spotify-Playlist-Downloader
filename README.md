@@ -60,6 +60,8 @@ Downloads land in `<DOWNLOAD_DIR>/<playlist name>/`, defaulting to `downloads/` 
 
 Since the app runs under WSL, pointing `DOWNLOAD_DIR` at a Windows folder needs its WSL `/mnt/` form, not a drive letter - e.g. your Windows `Music\Downloads` folder is `/mnt/c/Users/<user>/Music/Downloads`. This repo's own `.env` sets `DOWNLOAD_DIR` there so downloads show up alongside everything else in Windows' Music folder.
 
+Tracks that map to the same filename are downloaded once. Each run also (re)writes `<playlist name>.m3u8` in the playlist folder, listing the downloaded tracks in Spotify order. If YouTube starts demanding a bot check, the run stops early; re-run later to pick up the rest.
+
 Each playlist folder gets its own `spotifydownloader.log`, appended to on every run, with a timestamped line per track (already-present/downloaded/failed, plus album/duration/URL) and a summary line with the elapsed time.
 
 ## When spotdl can't find a match
@@ -91,6 +93,7 @@ Instead it uses spotdl's own playlist reader, which talks to the same internal e
 
 - `spotdl_client.py` - playlist URL → songs, songs → downloaded audio (with the YouTube fallback search for songs spotdl's own matching misses), and the already-on-disk check (spotdl)
 - `download_log.py` - the per-playlist log file
+- `playlist_file.py` - the `.m3u8` playlist file
 - `repl.py` - the loop that ties input to output, prints progress/summary
 - `config.py` - env var loading
 - `__init__.py` - argparse entry point (REPL vs. one-shot playlist/track URL, `--track`, `--output-dir`)
