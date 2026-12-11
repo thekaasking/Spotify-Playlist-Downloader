@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from importlib.metadata import version
 from pathlib import Path
 
+from spotapi import client as spotapi_client
 from spotdl import Spotdl
 from spotdl.types.song import Song
 from spotdl.utils.formatter import create_file_name
@@ -60,6 +61,20 @@ def tool_versions() -> str:
     return ", ".join(f"{name} {version(name)}" for name in ("spotdl", "yt-dlp"))
 
 
+def _cache_fallback_secret() -> None:
+    """Stop spotapi refetching its login secret on nearly every request.
+
+    spotapi downloads the secret from a third-party site and only caches a
+    successful fetch, so while that site is failing it retries (and logs an
+    error) constantly. Keep its built-in fallback for the rest of this run.
+    """
+
+    secret = spotapi_client.get_latest_totp_secret()
+    if secret is spotapi_client._FALLBACK_SECRET:
+        spotapi_client._secret_cache = secret
+        spotapi_client._cache_expiry = float("inf")
+
+
 def create_client(client_id: str, client_secret: str, output_dir: str) -> Spotdl:
     return Spotdl(
         client_id=client_id,
@@ -88,6 +103,7 @@ def fetch_playlist_songs(
     name/position, which the output template above relies on.
     """
 
+    _cache_fallback_secret()
     with _capture_records("spotdl.utils.search", logging.ERROR) as errors:
         songs = client.search([playlist_url])
     # spotdl returns songs in whatever order their metadata finished loading

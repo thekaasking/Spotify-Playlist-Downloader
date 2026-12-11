@@ -31,6 +31,7 @@ BOT_CHECK_LIMIT = 5
 
 def process_playlist(client: Spotdl, playlist_url: str) -> None:
     start = time.monotonic()
+    print("Reading playlist (this can take a few minutes)...")
 
     try:
         songs, fetch_errors = fetch_playlist_songs(client, playlist_url)

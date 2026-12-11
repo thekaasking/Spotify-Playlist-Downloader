@@ -9,8 +9,8 @@ authors = [
 requires-python = ">=3.14"
 dependencies = [
     "python-dotenv>=1.2.3",
-    "spotdl>=4.5.2",
-    "yt-dlp>=2026.8.19",
+    "spotdl>=4.6.0",
+    "yt-dlp>=2026.12.6",
 ]
 
 [project.scripts]
